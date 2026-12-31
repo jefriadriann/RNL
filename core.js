@@ -152,7 +152,7 @@ export function validateProof(file) {
   );
   return { id: crypto.randomUUID(), ext: mime.split("/")[1] };
 }
-export function change(state, { key: k, data: x }, actor = "Demo") {
+export function change(state, { key: k, data: x }, actor = "Perangkat ini") {
   let db = structuredClone(state);
   check(
     tables.includes(k) ||
@@ -189,7 +189,7 @@ export function change(state, { key: k, data: x }, actor = "Demo") {
     db.cash.unshift({ ...c, id: crypto.randomUUID(), actor });
   }
   if (k === "read") {
-    db.read.push((actor === "Demo" ? "Demo lokal" : actor) + x.name);
+    db.read.push(actor + x.name);
     return db;
   }
   if (k === "proof") {

@@ -6,7 +6,7 @@ const b = await chromium.launch({
 });
 try {
   const p = await b.newPage();
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(10000);
   let errors = [];
   p.on("pageerror", (e) => {
     console.log(e.message);
@@ -14,10 +14,30 @@ try {
   });
   p.on("dialog", (d) => d.accept());
   await p.goto(process.env.TEST_URL || "http://localhost:3000");
-  await p.locator("header .demo").waitFor();
+  await p.locator("header .user[aria-label='Penyimpanan lokal']").waitFor();
+  assert.equal(await p.locator(".fleet strong").count(), 6);
+  assert.deepEqual(await p.locator(".metric b").allTextContents(), [
+    "0 rit",
+    "0 invoice",
+    "Rp 0",
+    "Atur saldo",
+  ]);
   let click = (name) =>
       p.getByRole("button", { name, exact: true }).first().click(),
     f = (name) => p.locator("dialog").getByLabel(name, { exact: true }).first();
+  await click("Lengkapi profil perusahaan");
+  await f("Alamat").fill("Alamat uji");
+  await f("Bank, nomor rekening & nama pemilik").fill("Bank uji");
+  await f("Rekening sudah diverifikasi").selectOption("Ya");
+  await click("Simpan");
+  await click("Atur saldo awal kas");
+  await f("Nama").fill("Kas uji");
+  await click("Simpan");
+  await click("Tambah sopir");
+  await f("Nama").fill("Sopir uji");
+  await click("Simpan");
+  await p.reload();
+  await p.getByText("3 dari 4 selesai").waitFor();
   await click("Tambah Order");
   await f("Klien").selectOption("gi");
   await f("Status").selectOption("Aktif");
@@ -64,12 +84,12 @@ try {
     }
   }
   await p.evaluate(() => {
-    let d = JSON.parse(localStorage.getItem("rnl-example-v1"));
+    let d = JSON.parse(localStorage.getItem("rnl-local-v2"));
     d.invoices[0].lines = Array.from({ length: 85 }, (_, i) => ({
       ...d.invoices[0].lines[0],
       container: "TEST-" + i,
     }));
-    localStorage.setItem("rnl-example-v1", JSON.stringify(d));
+    localStorage.setItem("rnl-local-v2", JSON.stringify(d));
   });
   await p.setViewportSize({ width: 1280, height: 900 });
   await p.reload();

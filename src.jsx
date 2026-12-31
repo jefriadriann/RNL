@@ -32,7 +32,7 @@ import {
   MapPin,
   ChevronLeft,
   Check,
-  RotateCcw,
+  HardDrive,
   LogOut,
   Inbox,
 } from "lucide-react";
@@ -53,7 +53,7 @@ import {
   remaining,
   number,
 } from "./core";
-import { example } from "./demo";
+import Start from "./Start";
 import "./style.css";
 const nav = [
   "Dashboard",
@@ -114,7 +114,7 @@ const fmt = (d, full = false) =>
         ...(full ? { year: "numeric" } : {}),
       })
     : "—";
-const local = "rnl-example-v1";
+const local = "rnl-local-v2";
 const days = [
   "7 Hari Terakhir",
   "14 Hari Terakhir",
@@ -254,6 +254,7 @@ function Trend({ rows, keys }) {
 function App() {
   const [session, setSession] = state(null),
     [error, err] = state(""),
+    [saved, setSaved] = state(null),
     [page, P] = state(0),
     [tab, T] = state(""),
     [modal, M] = state(null),
@@ -266,6 +267,11 @@ function App() {
     [busy, B] = state(false),
     [now, N] = state(Date.now()),
     [account, A] = state("");
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(null), 3000);
+    return () => clearTimeout(timer);
+  }, [saved]);
   async function load() {
     try {
       let s = { demo: true };
@@ -283,25 +289,28 @@ function App() {
         )
           throw Error("API RNL tidak tersedia (HTTP " + response.status + ").");
       }
-      if (s.demo)
+      if (s.demo) {
+        const snapshot = localStorage.getItem(local);
         s = {
+          snapshot,
           demo: true,
           user: {
-            name: "Ahmad Pratama",
-            first: "Ahmad",
-            role: "owner",
-            email: "Demo lokal",
+            name: "Ruang kerja RNL",
+
+            role: "lokal",
+            email: "Perangkat ini",
           },
           data: (() => {
             try {
-              return JSON.parse(localStorage.getItem(local)) || example();
+              return JSON.parse(snapshot) || seed();
             } catch {
               throw Error(
-                "Data demo lokal tidak dapat dibaca. Coba browser lain atau izinkan penyimpanan situs.",
+                "Data lokal tidak dapat dibaca. Coba browser lain atau izinkan penyimpanan situs.",
               );
             }
           })(),
         };
+      }
       setSession(s);
     } catch (e) {
       err(
@@ -366,7 +375,7 @@ function App() {
     trip = (id) => find(d, "trips", id),
     route = (t) => (t ? t.from + " → " + t.to : "—"),
     driver = (t) => name("drivers", t.driver),
-    admin = ["owner", "admin"].includes(u.role),
+    admin = demo || ["owner", "admin"].includes(u.role),
     allowed = (k) =>
       admin || (u.role === "operator" && ["orders", "trips"].includes(k));
   let go = (p, k = tabs[p][0], f = {}, all = true) => {
@@ -394,9 +403,14 @@ function App() {
       let s;
       if (demo) {
         if (key === "proof") Object.assign(data, validateProof(data.file));
-        let next = change(d, { key, data });
-        localStorage.setItem(local, JSON.stringify(next));
-        s = { ...session, data: next };
+        if (localStorage.getItem(local) !== (session.snapshot ?? null))
+          throw Error(
+            "Data berubah di tab lain. Muat ulang sebelum menyimpan.",
+          );
+        let next = change(d, { key, data }, u.email);
+        const snapshot = JSON.stringify(next);
+        localStorage.setItem(local, snapshot);
+        s = { ...session, data: next, snapshot };
       } else {
         s = await (
           await fetch("/api/state", {
@@ -409,6 +423,7 @@ function App() {
       }
       setSession(s);
       if (key !== "read" && key !== "proof") {
+        setSaved({ key });
         M(null);
         F({});
         O(0);
@@ -420,7 +435,11 @@ function App() {
           );
       }
     } catch (e) {
-      err(e.message);
+      err(
+        e.name === "QuotaExceededError"
+          ? "Penyimpanan browser penuh. Simpan cadangan sebelum melanjutkan."
+          : e.message,
+      );
     } finally {
       B(false);
     }
@@ -883,7 +902,16 @@ function App() {
       </select>
     );
   }
-  let profile = (
+  let profile = demo ? (
+    <>
+      <span className="avatar">
+        <HardDrive />
+      </span>
+      <div>
+        Penyimpanan lokal<small>Hanya di browser ini</small>
+      </div>
+    </>
+  ) : (
     <>
       <span className="avatar">
         {u.photo ? <img src={u.photo} /> : u.name?.slice(0, 1) || "P"}
@@ -915,6 +943,7 @@ function App() {
               >
                 <Icon />
                 {title}
+                {page === i && <ChevronRight className="navarrow" />}
               </button>
             );
           })}
@@ -924,10 +953,11 @@ function App() {
             {profile}
             <ChevronDown />
           </button>
-          <small>
-            <i /> {demo ? "Mode lokal" : "Terhubung"}{" "}
-            {demo && <strong>DEMO</strong>}
-          </small>
+          {!demo && (
+            <small>
+              <i /> Terhubung
+            </small>
+          )}
         </footer>
       </aside>
       <main className={side ? "wide" : ""}>
@@ -936,7 +966,8 @@ function App() {
             <PanelLeft />
           </button>
           <h2>{nav[page]}</h2>
-          {demo && <span className="demo">DEMO</span>}
+          {demo && <small className="mobilelocal">Lokal</small>}
+
           <div className="spacer" />
           <span className="today">
             <CalendarDays />
@@ -958,7 +989,11 @@ function App() {
               ([, r]) => !d.read.includes(u.email + r.id),
             ) && <i />}
           </button>
-          <button className="user" onClick={() => U("account")}>
+          <button
+            className="user"
+            aria-label={demo ? "Penyimpanan lokal" : "Akun"}
+            onClick={() => U("account")}
+          >
             {profile}
             <ChevronDown />
           </button>
@@ -970,32 +1005,37 @@ function App() {
               {pop === "account" ? (
                 <>
                   <h3>{u.name}</h3>
-                  <p>
-                    {u.email} • {u.role}
-                  </p>
+                  {!demo && (
+                    <p>
+                      {u.email} • {u.role}
+                    </p>
+                  )}
                   {demo ? (
                     <>
                       <p>
-                        Demo tersimpan di browser ini. Untuk login Google,
-                        konfigurasikan server sesuai README.
+                        Data hanya tersimpan di browser ini, tanpa login atau
+                        sinkronisasi. Menghapus data situs akan menghapus
+                        catatan. Hindari perangkat bersama dan data sensitif.
                       </p>
-                      {["Pulihkan contoh", "Mulai kosong"].map((l, i) => (
-                        <button
-                          key={i}
-                          onClick={() => {
-                            if (confirm("Ganti semua data demo?")) {
-                              localStorage.setItem(
-                                local,
-                                JSON.stringify(i ? seed() : example()),
-                              );
-                              location.reload();
-                            }
-                          }}
-                        >
-                          <RotateCcw />
-                          {l}
-                        </button>
-                      ))}
+                      <button
+                        onClick={() => {
+                          let link = document.createElement("a");
+                          link.href = URL.createObjectURL(
+                            new Blob([JSON.stringify(d)], {
+                              type: "application/json",
+                            }),
+                          );
+                          link.download = "RNL-" + day + ".json";
+                          link.click();
+                          setTimeout(
+                            () => URL.revokeObjectURL(link.href),
+                            1000,
+                          );
+                        }}
+                      >
+                        <Download />
+                        Unduh cadangan JSON
+                      </button>
                     </>
                   ) : (
                     <form action="/api/logout" method="post">
@@ -1031,10 +1071,13 @@ function App() {
           {!page ? (
             <>
               <section className="hero">
+                <div className="eyebrow">RNL Logistics</div>
                 <h1>
-                  {greeting(now)}, {u.first || u.name || "Pengguna"}
+                  {demo
+                    ? "Ringkasan Operasional"
+                    : greeting(now) + ", " + (u.first || u.name || "Pengguna")}
                 </h1>
-                <p>Pantau operasional dan keuangan RNL hari ini.</p>
+                <p>Kelola rit, armada, dan keuangan dalam satu tempat.</p>
                 <div className="tools">
                   {allowed("orders") && (
                     <button className="primary" onClick={() => edit("orders")}>
@@ -1068,16 +1111,18 @@ function App() {
                     className="card metric"
                     title={j === 3 ? acc?.name : days[period]}
                     onClick={() =>
-                      go(
-                        p,
-                        t,
-                        j === 0
-                          ? { scope: "active" }
-                          : j === 3
-                            ? {}
-                            : { scope: "open" },
-                        false,
-                      )
+                      j === 3 && !acc && admin
+                        ? edit("accounts")
+                        : go(
+                            p,
+                            t,
+                            j === 0
+                              ? { scope: "active" }
+                              : j === 3
+                                ? {}
+                                : { scope: "open" },
+                            false,
+                          )
                     }
                   >
                     <span className={"tile " + color}>
@@ -1091,10 +1136,16 @@ function App() {
                   </button>
                 ))}
               </div>
-              <div className="split">
-                {chart}
-                {reminders}
-              </div>
+              <Start {...{ d, edit, go, admin }} />
+              {(d.cash.length > 0 ||
+                d.invoices.length > 0 ||
+                !admin ||
+                d.orders.length > 0) && (
+                <div className="split">
+                  {chart}
+                  {reminders}
+                </div>
+              )}
               <section className="card">
                 <div className="row">
                   <h3>
@@ -1105,7 +1156,30 @@ function App() {
                     Lihat Semua <ArrowRight />
                   </button>
                 </div>
-                {table("trips", trips.slice(0, 5))}
+                {!d.trips.length ? (
+                  <div className="blank">
+                    <span>
+                      <Truck />
+                    </span>
+                    <b>Belum ada rit</b>
+                    <p>
+                      Tambahkan rit dari detail order untuk melihat perjalanan
+                      di sini.
+                    </p>
+                    {allowed("orders") && (
+                      <button
+                        onClick={() =>
+                          d.orders.length ? go(1) : edit("orders")
+                        }
+                      >
+                        {d.orders.length ? "Pilih order" : "Buat order"}
+                        <ArrowRight />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  table("trips", trips.slice(0, 5))
+                )}
               </section>
             </>
           ) : (
@@ -1141,8 +1215,9 @@ function App() {
                     </p>
                   ))}
                   <p>
-                    Akses {u.email} • {u.role}. Keanggotaan dikelola oleh
-                    administrator database.
+                    {demo
+                      ? "Data tersimpan di browser ini. Gunakan menu Penyimpanan lokal untuk mengunduh cadangan."
+                      : "Akses " + u.email + " • " + u.role}
                   </p>
                 </section>
               ) : (
@@ -1399,6 +1474,12 @@ function App() {
             </>
           )}
           {error && !modal && <p role="alert">{error}</p>}
+          {saved && !modal && (
+            <div role="status" className="saved">
+              <Check />
+              {titles[saved.key]} tersimpan{demo ? " di browser ini" : ""}
+            </div>
+          )}
         </div>
       </main>
       {modal && (
@@ -1762,14 +1843,9 @@ function Dialog({
     save(k, invoice ? { ...r, status: action || "Draft" } : r);
   }
   return (
-    <dialog
-      style={demo ? { "--watermark": "'DEMO'" } : {}}
-      ref={ref}
-      className={invoice ? "big" : ""}
-      onCancel={close}
-    >
+    <dialog ref={ref} className={invoice ? "big" : ""} onCancel={close}>
       <div className="row modalhead">
-        {demo && <span className="demo">DEMO</span>}
+        {demo && <span className="demo">Lokal</span>}
         <h2>
           {detail ? "Detail " : r.id ? "Ubah " : ""}
           {titles[k]}
