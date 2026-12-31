@@ -12,6 +12,9 @@ import {
   ChartColumn,
   Settings,
   PanelLeft,
+  Zap,
+  Route,
+  Ellipsis,
   Bell,
   ChevronDown,
   Plus,
@@ -55,6 +58,9 @@ import {
 } from "./core";
 import Start from "./Start";
 import "./style.css";
+import "./pearl.css";
+import Palette from "./Palette";
+import Overview from "./Overview";
 const nav = [
   "Dashboard",
   "Order & Rit",
@@ -324,6 +330,15 @@ function App() {
     load();
     let i = setInterval(() => N(Date.now()), 30000);
     let close = (e) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        e.preventDefault();
+        S(false);
+        U("search");
+      }
       if (e.key === "Escape") {
         M(null);
         U("");
@@ -608,7 +623,7 @@ function App() {
           <ChartColumn />
           Arus Kas
         </h3>
-        {periodPicker}
+        {page === 7 && periodPicker}
       </div>
       <div className="legend">
         <span>Kas Masuk</span>
@@ -668,41 +683,10 @@ function App() {
       )}
     </section>
   );
-  let metrics = [
-    [
-      Truck,
-      "Rit Aktif",
-      trips.filter((t) => ["Berjalan", "Dijadwalkan"].includes(t.status))
-        .length + " rit",
-      "blue",
-      1,
-      "trips",
-    ],
-    [
-      FileText,
-      "Invoice Belum Lunas",
-      outstanding.length + " invoice",
-      "amber",
-      5,
-      "invoices",
-    ],
-    [
-      CircleDollarSign,
-      "Total Piutang",
-      rp(outstanding.reduce((s, i) => s + due(d, i), 0)),
-      "red",
-      5,
-      "invoices",
-    ],
-    [
-      Wallet,
-      "Saldo Kas",
-      balance == null ? "Atur saldo" : rp(balance),
-      "green",
-      4,
-      "accounts",
-    ],
-  ];
+  const activeCount = trips.filter((t) =>
+    ["Berjalan", "Dijadwalkan"].includes(t.status),
+  ).length;
+  const unpaid = rp(outstanding.reduce((s, i) => s + due(d, i), 0));
   let k = tab,
     rows = Array.isArray(d[k]) ? list(k) : [];
   function billing(t) {
@@ -849,9 +833,35 @@ function App() {
           </tbody>
         </table>
         {!a.length && (
-          <p className="empty">
-            <Inbox /> Belum ada data yang sesuai.
-          </p>
+          <div className="blank">
+            <span>
+              <Inbox />
+            </span>
+            <b>
+              {d[k].length
+                ? "Tidak ada data yang sesuai"
+                : "Belum ada " + titles[k].toLowerCase()}
+            </b>
+            <p>
+              {d[k].length
+                ? "Periksa kata kunci, periode, atau filter yang dipilih."
+                : {
+                    orders: "Mulai dengan memilih klien dan tanggal order.",
+                    trips: "Tambahkan rit dari halaman detail order.",
+                    invoices:
+                      "Pilih rit selesai atau masukkan baris tagihan manual.",
+                    cash: "Tambahkan akun kas atau bank dan tentukan saldo awal.",
+                    advances:
+                      "Pilih rit yang sudah memiliki sopir untuk mencatat uang muka.",
+                  }[k] || "Data yang disimpan akan muncul di sini."}
+            </p>
+            {!d[k].length && k === "cash" && !d.accounts.length && admin && (
+              <button onClick={() => edit("accounts")}>
+                <Plus />
+                Tambah Akun Kas
+              </button>
+            )}
+          </div>
         )}
       </div>
     );
@@ -908,7 +918,7 @@ function App() {
         <HardDrive />
       </span>
       <div>
-        Penyimpanan lokal<small>Hanya di browser ini</small>
+        Mode lokal<small>Browser ini</small>
       </div>
     </>
   ) : (
@@ -927,7 +937,7 @@ function App() {
       {side && <div className="shade" onClick={() => S(false)} />}
       <svg style={{ position: "absolute", width: 0, height: 0 }}>
         <filter id="brand" colorInterpolationFilters="sRGB">
-          <feColorMatrix values="0 -1.4 0 0 1.16  -1.35 0 0 0 1.06  -1.3 0 0 0 1.12  0 0 0 1 0" />
+          <feColorMatrix values="0 -1.4 0 0 1.16  -1.35 0 0 0 1.06  -1.3 0 0 0 1.12  0 -1.5 0 0 1.47" />
         </filter>
       </svg>
       <aside className={side ? "show" : ""}>
@@ -936,15 +946,26 @@ function App() {
           {nav.map((title, i) => {
             let Icon = icons[i];
             return (
-              <button
-                key={i}
-                className={page === i ? "active" : ""}
-                onClick={() => go(i)}
-              >
-                <Icon />
-                {title}
-                {page === i && <ChevronRight className="navarrow" />}
-              </button>
+              <React.Fragment key={i}>
+                {[0, 3, 6].includes(i) && (
+                  <label>
+                    {i === 0
+                      ? "Operasional"
+                      : i === 3
+                        ? "Keuangan"
+                        : "Manajemen"}
+                  </label>
+                )}
+                <button
+                  aria-current={page === i ? "page" : undefined}
+                  className={page === i ? "active" : ""}
+                  onClick={() => go(i)}
+                >
+                  <Icon />
+                  {title}
+                  {page === i && <ChevronRight className="navarrow" />}
+                </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -962,6 +983,7 @@ function App() {
       </aside>
       <main className={side ? "wide" : ""}>
         <header>
+          <Logo />
           <button aria-label="Navigasi" onClick={() => S(!side)}>
             <PanelLeft />
           </button>
@@ -969,16 +991,23 @@ function App() {
           {demo && <small className="mobilelocal">Lokal</small>}
 
           <div className="spacer" />
-          <span className="today">
-            <CalendarDays />
-            {new Date(now).toLocaleDateString("id-ID", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-              timeZone: "Asia/Jakarta",
-            })}
-          </span>
+          <button
+            className="find"
+            aria-label="Cari di RNL"
+            onClick={() => U("search")}
+          >
+            <Search />
+            <span>Cari di RNL…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          {!page && periodPicker}
+          <button
+            className="prefs"
+            aria-label="Buka pengaturan"
+            onClick={() => go(8)}
+          >
+            <Settings />
+          </button>
           <button
             className="bell"
             aria-label="Notifikasi"
@@ -998,86 +1027,98 @@ function App() {
             <ChevronDown />
           </button>
         </header>
-        {pop && (
-          <>
-            <div className="dismiss" onClick={() => U("")} />
-            <section className="popover card">
-              {pop === "account" ? (
-                <>
-                  <h3>{u.name}</h3>
-                  {!demo && (
-                    <p>
-                      {u.email} • {u.role}
-                    </p>
-                  )}
-                  {demo ? (
-                    <>
+        {pop === "search" || pop === "quick" ? (
+          <Palette
+            quick={pop === "quick"}
+            {...{ nav, icons, go, d, edit, allowed }}
+            close={() => U("")}
+          />
+        ) : (
+          pop && (
+            <>
+              <div className="dismiss" onClick={() => U("")} />
+              <section className="popover card">
+                {pop === "account" ? (
+                  <>
+                    <h3>{u.name}</h3>
+                    {!demo && (
                       <p>
-                        Data hanya tersimpan di browser ini, tanpa login atau
-                        sinkronisasi. Menghapus data situs akan menghapus
-                        catatan. Hindari perangkat bersama dan data sensitif.
+                        {u.email} • {u.role}
                       </p>
+                    )}
+                    {demo ? (
+                      <>
+                        <p>
+                          Data hanya tersimpan di browser ini, tanpa login atau
+                          sinkronisasi. Menghapus data situs akan menghapus
+                          catatan. Hindari perangkat bersama dan data sensitif.
+                        </p>
+                        <button
+                          onClick={() => {
+                            let link = document.createElement("a");
+                            link.href = URL.createObjectURL(
+                              new Blob([JSON.stringify(d)], {
+                                type: "application/json",
+                              }),
+                            );
+                            link.download = "RNL-" + day + ".json";
+                            link.click();
+                            setTimeout(
+                              () => URL.revokeObjectURL(link.href),
+                              1000,
+                            );
+                          }}
+                        >
+                          <Download />
+                          Unduh cadangan JSON
+                        </button>
+                      </>
+                    ) : (
+                      <form action="/api/logout" method="post">
+                        <button>
+                          <LogOut />
+                          Keluar
+                        </button>
+                      </form>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <h3>Notifikasi</h3>
+                    {!notifications.length && <p>Tidak ada pengingat.</p>}
+                    {notifications.map(([k, r, v]) => (
                       <button
+                        key={r.id}
                         onClick={() => {
-                          let link = document.createElement("a");
-                          link.href = URL.createObjectURL(
-                            new Blob([JSON.stringify(d)], {
-                              type: "application/json",
-                            }),
-                          );
-                          link.download = "RNL-" + day + ".json";
-                          link.click();
-                          setTimeout(
-                            () => URL.revokeObjectURL(link.href),
-                            1000,
-                          );
+                          if (u.role !== "reader") save("read", { name: r.id });
+                          edit(k, r, true);
                         }}
                       >
-                        <Download />
-                        Unduh cadangan JSON
+                        {d.read.includes(u.email + r.id) ? <Check /> : <Bell />}
+                        {v}
                       </button>
-                    </>
-                  ) : (
-                    <form action="/api/logout" method="post">
-                      <button>
-                        <LogOut />
-                        Keluar
-                      </button>
-                    </form>
-                  )}
-                </>
-              ) : (
-                <>
-                  <h3>Notifikasi</h3>
-                  {!notifications.length && <p>Tidak ada pengingat.</p>}
-                  {notifications.map(([k, r, v]) => (
-                    <button
-                      key={r.id}
-                      onClick={() => {
-                        if (u.role !== "reader") save("read", { name: r.id });
-                        edit(k, r, true);
-                      }}
-                    >
-                      {d.read.includes(u.email + r.id) ? <Check /> : <Bell />}
-                      {v}
-                    </button>
-                  ))}
-                </>
-              )}
-            </section>
-          </>
+                    ))}
+                  </>
+                )}
+              </section>
+            </>
+          )
         )}
-        <div className="content">
+        <div className={page ? "content subpage" : "content dashboard"}>
           {!page ? (
             <>
               <section className="hero">
-                <div className="eyebrow">RNL Logistics</div>
+                <div className="eyebrow">PT Rimbang Nabolon Logistik</div>
                 <h1>
-                  {demo
-                    ? "Ringkasan Operasional"
-                    : greeting(now) + ", " + (u.first || u.name || "Pengguna")}
+                  {demo ? (
+                    <>
+                      Pusat Operasi<em>.</em>
+                    </>
+                  ) : (
+                    greeting(now) + ", " + (u.first || u.name || "Pengguna")
+                  )}
                 </h1>
-                <p>Kelola rit, armada, dan keuangan dalam satu tempat.</p>
+                <p>Kelola pengiriman, armada, dan keuangan RNL.</p>
                 <div className="tools">
                   {allowed("orders") && (
                     <button className="primary" onClick={() => edit("orders")}>
@@ -1085,66 +1126,111 @@ function App() {
                       Tambah Order
                     </button>
                   )}
-                  <button className="ghost" onClick={() => go(7)}>
-                    <ChartColumn />
-                    Lihat Laporan
+                  <button className="ghost" onClick={() => U("quick")}>
+                    <Zap />
+                    Aksi Cepat
                   </button>
                 </div>
               </section>
-              {dates}
-              {d.accounts.length > 1 && (
-                <div className="tools">
-                  Saldo akun
-                  <select value={acc.id} onChange={(e) => A(e.target.value)}>
-                    {d.accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div className="metrics">
-                {metrics.map(([Icon, label, v, color, p, t], j) => (
+              <div className="metrics mainstats">
+                {[
+                  [
+                    Truck,
+                    "Armada terdaftar",
+                    d.vehicles.length,
+                    "unit",
+                    2,
+                    "vehicles",
+                  ],
+                  [Users, "Klien", d.clients.length, "klien", 6, "clients"],
+                  [Route, "Rit aktif", activeCount, "rit", 1, "trips"],
+                  [Wallet, "Total piutang", unpaid, "", 5, "invoices"],
+                ].map(([Icon, label, v, unit, p, t], j) => (
                   <button
-                    key={j}
-                    className="card metric"
-                    title={j === 3 ? acc?.name : days[period]}
+                    key={t}
+                    className={
+                      "card metric" + (String(v).length > 9 ? " long" : "")
+                    }
                     onClick={() =>
-                      j === 3 && !acc && admin
-                        ? edit("accounts")
-                        : go(
-                            p,
-                            t,
-                            j === 0
-                              ? { scope: "active" }
-                              : j === 3
-                                ? {}
-                                : { scope: "open" },
-                            false,
-                          )
+                      go(
+                        p,
+                        t,
+                        j === 2
+                          ? { scope: "active" }
+                          : j === 3
+                            ? { scope: "open" }
+                            : {},
+                        j < 2,
+                      )
                     }
                   >
-                    <span className={"tile " + color}>
+                    <span
+                      className={"tile " + ["blue", "green", "amber", "red"][j]}
+                    >
                       <Icon />
                     </span>
                     <div>
                       {label}
-                      <b>{v}</b>
+                      <b>
+                        {v}
+                        {unit && (
+                          <>
+                            {" "}
+                            <span>{unit}</span>
+                          </>
+                        )}
+                      </b>
                     </div>
                     <ArrowUpRight />
                   </button>
                 ))}
               </div>
+              {(d.trips.length > 0 || d.invoices.length > 0) && (
+                <div className="mobileperiod">{periodPicker}</div>
+              )}
+              {dates}
               <Start {...{ d, edit, go, admin }} />
               {(d.cash.length > 0 ||
                 d.invoices.length > 0 ||
                 !admin ||
+                d.accounts.length > 0 ||
                 d.orders.length > 0) && (
-                <div className="split">
-                  {chart}
-                  {reminders}
-                </div>
+                <>
+                  <div className="financial card tools">
+                    {d.accounts.length > 1 && (
+                      <select
+                        aria-label="Akun kas"
+                        value={acc.id}
+                        onChange={(e) => A(e.target.value)}
+                      >
+                        {d.accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      onClick={() =>
+                        !acc && admin ? edit("accounts") : go(4, "accounts")
+                      }
+                    >
+                      Saldo {acc?.name || "kas"} ·{" "}
+                      {balance == null ? "Atur saldo" : rp(balance)}
+                    </button>
+                    <button
+                      onClick={() =>
+                        go(5, "invoices", { scope: "open" }, false)
+                      }
+                    >
+                      Belum lunas · {outstanding.length + " invoice"}
+                    </button>
+                  </div>
+                  <div className="split">
+                    {chart}
+                    {reminders}
+                  </div>
+                </>
               )}
               <section className="card">
                 <div className="row">
@@ -1184,17 +1270,47 @@ function App() {
             </>
           ) : (
             <>
-              <div className="row">
+              <Overview
+                {...{ page, nav, d, list, inv, transactions, trips, day, demo }}
+              />
+              <div className="row tabrow">
                 <div className="tabs">
-                  {tabs[page].map((t) => (
-                    <button
-                      key={t}
-                      className={k === t ? "selected" : ""}
-                      onClick={() => go(page, t)}
-                    >
-                      {titles[t] || "Ringkasan"}
-                    </button>
-                  ))}
+                  {["invoices", "advances"].includes(k)
+                    ? [
+                        "",
+                        ...(k === "invoices"
+                          ? [
+                              "Draft",
+                              "Terbit",
+                              "Sebagian",
+                              "Lunas",
+                              "Terlambat",
+                              "Batal",
+                            ]
+                          : ["Draft", "Diberikan", "Selesai"]),
+                      ].map((s) => (
+                        <button
+                          key={s}
+                          className={
+                            (filter.status || "") === s ? "selected" : ""
+                          }
+                          onClick={() => {
+                            F({ ...filter, scope: "", status: s });
+                            O(0);
+                          }}
+                        >
+                          {s || "Semua " + titles[k]}
+                        </button>
+                      ))
+                    : tabs[page].map((t) => (
+                        <button
+                          key={t}
+                          className={k === t ? "selected" : ""}
+                          onClick={() => go(page, t)}
+                        >
+                          {titles[t] || "Ringkasan"}
+                        </button>
+                      ))}
                 </div>
                 {titles[k] && allowed(k) && k !== "audit" && (
                   <button
@@ -1216,7 +1332,7 @@ function App() {
                   ))}
                   <p>
                     {demo
-                      ? "Data tersimpan di browser ini. Gunakan menu Penyimpanan lokal untuk mengunduh cadangan."
+                      ? "Data tersimpan di browser ini. Gunakan menu Mode lokal untuk mengunduh cadangan."
                       : "Akses " + u.email + " • " + u.role}
                   </p>
                 </section>
@@ -1267,11 +1383,12 @@ function App() {
                     )}
                     {k !== "reports" && (
                       <>
-                        {filterBox("status", "Status", [
-                          ...new Set(
-                            d[k].map((o) => status(k, o)).filter(Boolean),
-                          ),
-                        ])}
+                        {!["invoices", "advances"].includes(k) &&
+                          filterBox("status", "Status", [
+                            ...new Set(
+                              d[k].map((o) => status(k, o)).filter(Boolean),
+                            ),
+                          ])}
                         <button
                           onClick={() => F({ ...filter, asc: !filter.asc })}
                         >
@@ -1415,14 +1532,6 @@ function App() {
                     </>
                   ) : (
                     <>
-                      {k === "invoices" && (
-                        <section className="card">
-                          Ditagihkan <b>{rp(sum(inv, "total"))}</b> · Piutang{" "}
-                          <b>
-                            {rp(outstanding.reduce((a, i) => a + due(d, i), 0))}
-                          </b>
-                        </section>
-                      )}
                       {["clients", "vehicles"].includes(k) && rows.length ? (
                         <div className="grid">
                           {rows.map((r) => (
@@ -1482,6 +1591,30 @@ function App() {
           )}
         </div>
       </main>
+      <div className="dock">
+        {["Beranda", "Order", "", "Armada", "Lainnya"].map((label, i) => {
+          const Icon = [LayoutDashboard, Container, Plus, Truck, Ellipsis][i];
+          return (
+            <button
+              key={i}
+              className={
+                i === 2
+                  ? "primary"
+                  : page === [0, 1, -1, 2][i] || (i === 4 && page > 2)
+                    ? "current"
+                    : ""
+              }
+              aria-label={label || "Buka aksi cepat"}
+              onClick={() =>
+                i === 2 ? U("quick") : i === 4 ? S(true) : go([0, 1, 0, 2][i])
+              }
+            >
+              <Icon />
+              {label}
+            </button>
+          );
+        })}
+      </div>
       {modal && (
         <Dialog
           key={modal.k + (modal.x.id || "") + modal.detail}
@@ -1843,11 +1976,32 @@ function Dialog({
     save(k, invoice ? { ...r, status: action || "Draft" } : r);
   }
   return (
-    <dialog ref={ref} className={invoice ? "big" : ""} onCancel={close}>
+    <dialog
+      ref={ref}
+      className={
+        invoice
+          ? "big"
+          : !detail &&
+              ["drivers", "clients", "vehicles", "advances", "cash"].includes(k)
+            ? "drawer"
+            : ""
+      }
+      onCancel={close}
+    >
       <div className="row modalhead">
         {demo && <span className="demo">Lokal</span>}
         <h2>
-          {detail ? "Detail " : r.id ? "Ubah " : ""}
+          {detail
+            ? "Detail "
+            : r.id || k === "profile"
+              ? "Ubah "
+              : ["payment", "cash"].includes(k)
+                ? "Catat "
+                : k === "invoices"
+                  ? "Buat "
+                  : ["cancel", "reverse"].includes(k)
+                    ? ""
+                    : "Tambah "}
           {titles[k]}
         </h2>
         <button aria-label="Tutup" onClick={close}>

@@ -6,7 +6,7 @@ Aplikasi internal berbahasa Indonesia untuk tim trucking. React, Vite, Express, 
 
 - Jalankan `npm ci` lalu `npm run dev` di direktori RNL. Port standar 3000.
 - Ketika layanan belum diatur, ruang kerja lokal dimulai dengan enam armada dan dua klien, tanpa akun pengguna, saldo, sopir, order atau transaksi contoh. Gunakan **Langkah awal** untuk mengisi data satu per satu. Kunci baru rnl-local-v2 terpisah dari rnl-example-v1. Data lama tidak dihapus atau diimpor.
-- Data dan lampiran tersimpan di localStorage sesuai kuota browser. Tidak ada login, enkripsi aplikasi, sinkronisasi, atau pemulihan otomatis. Jangan gunakan perangkat bersama untuk catatan privat. Hindari data sensitif. Unduh salinan JSON melalui **Penyimpanan lokal** sebelum menghapus data situs. Simpan salinan tersebut secara aman. Impor JSON belum tersedia.
+- Data dan lampiran tersimpan di localStorage sesuai kuota browser. Tidak ada login, enkripsi aplikasi, sinkronisasi, atau pemulihan otomatis. Jangan gunakan perangkat bersama untuk catatan privat. Hindari data sensitif. Unduh salinan JSON melalui **Mode lokal** sebelum menghapus data situs. Simpan salinan tersebut secara aman. Impor JSON belum tersedia.
 - `npm test` menjalankan pengujian domain dan PostgreSQL lokal lewat PGlite. `npm run browser` memakai Chromium dan pdftotext dengan server lokal berjalan. Tentukan CHROME bila Chromium tidak ada di /usr/bin/chromium. Jangan arahkan TEST_URL ke produksi.
 - `npm run build` membuat dist. Untuk uji mode lokal hasil build tanpa konfigurasi jalankan `DEMO=1 npm start`. Untuk penggunaan perusahaan, hapus DEMO dan lengkapi konfigurasi di bawah.
 

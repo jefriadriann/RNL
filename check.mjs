@@ -14,17 +14,35 @@ try {
   });
   p.on("dialog", (d) => d.accept());
   await p.goto(process.env.TEST_URL || "http://localhost:3000");
-  await p.locator("header .user[aria-label='Penyimpanan lokal']").waitFor();
+  await p.locator("aside footer").getByText("Mode lokal").waitFor();
+  for (const href of await p
+    .locator("link[rel~=icon],link[rel=apple-touch-icon]")
+    .evaluateAll((els) => els.map((el) => el.href))) {
+    const resp = await p.request.get(href);
+    assert(resp.ok() && resp.headers()["content-type"].startsWith("image/"));
+  }
+  assert.equal(await p.locator("link[rel~=icon]").count(), 2);
   assert.equal(await p.locator(".fleet strong").count(), 6);
-  assert.deepEqual(await p.locator(".metric b").allTextContents(), [
+  assert.deepEqual(await p.locator(".metric b").allInnerTexts(), [
+    "6 unit",
+    "2 klien",
     "0 rit",
-    "0 invoice",
     "Rp 0",
-    "Atur saldo",
   ]);
   let click = (name) =>
       p.getByRole("button", { name, exact: true }).first().click(),
     f = (name) => p.locator("dialog").getByLabel(name, { exact: true }).first();
+  await p.keyboard.press("Control+k");
+  await f("Cari").fill("9322");
+  await p.keyboard.press("Enter");
+
+  await p.locator("dialog h2").filter({ hasText: "Detail Armada" }).waitFor();
+  assert.match(await p.locator("dialog").innerText(), /B 9322 UOM/);
+  await p.keyboard.press("Escape");
+  await click("Aksi Cepat");
+  await p.locator(".palette").getByText("Tambah Order").click();
+  await f("Klien").waitFor();
+  await p.keyboard.press("Escape");
   await click("Lengkapi profil perusahaan");
   await f("Alamat").fill("Alamat uji");
   await f("Bank, nomor rekening & nama pemilik").fill("Bank uji");
@@ -73,8 +91,14 @@ try {
   await p.keyboard.press("Escape");
   for (let width of [1440, 390]) {
     await p.setViewportSize({ width, height: 900 });
+    if (width === 390) {
+      await click("Buka aksi cepat");
+      await p.locator(".palette").getByText("Tambah Order").click();
+      await f("Klien").waitFor();
+      await click("Tutup");
+    }
     for (let i = 0; i < 9; i++) {
-      if (width === 390) await click("Navigasi");
+      if (width === 390) await click("Lainnya");
       await p.locator("nav button").nth(i).click();
       await p.waitForTimeout(250);
       assert(
