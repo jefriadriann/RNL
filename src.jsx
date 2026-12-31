@@ -1,3 +1,4 @@
+import FleetPhoto from "./FleetPhoto";
 import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
@@ -1108,6 +1109,7 @@ function App() {
           {!page ? (
             <>
               <section className="hero">
+                <FleetPhoto />
                 <div className="eyebrow">PT Rimbang Nabolon Logistik</div>
                 <h1>
                   {demo ? (
@@ -1541,9 +1543,15 @@ function App() {
                               onClick={() => edit(k, r, true)}
                             >
                               {k === "vehicles" ? (
-                                <div className="truck" />
+                                <div className="truck">
+                                  <FleetPhoto />
+                                </div>
                               ) : r.id === "gi" ? (
-                                <img src="/giant.webp" />
+                                <img
+                                  className="giant-logo"
+                                  alt="Giant Transporter Indonesia"
+                                  src="/giant-transparent.png"
+                                />
                               ) : (
                                 <h2>{r.name}</h2>
                               )}
@@ -2011,7 +2019,12 @@ function Dialog({
       {detail ? (
         <div className="body">
           {k === "clients" && r.id === "gi" && (
-            <img width="180" src="/giant.webp" />
+            <img
+              width="180"
+              className="giant-logo"
+              alt="Giant Transporter Indonesia"
+              src="/giant-transparent.png"
+            />
           )}
           {invoice ? (
             <>
