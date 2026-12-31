@@ -268,7 +268,7 @@ function App() {
     [account, A] = state("");
   async function load() {
     try {
-      let s = await (await fetch("/api")).json();
+      let s = await (await fetch("/api/state")).json();
       if (s.demo)
         s = {
           demo: true,
@@ -314,11 +314,11 @@ function App() {
         <Logo />
         <h2>Ruang kerja RNL</h2>
         {session?.login ? (
-          <a className="primary" href="/login">
+          <a className="primary" href="/api/login">
             Masuk dengan Google
           </a>
         ) : session?.error ? (
-          <form action="/logout" method="post">
+          <form action="/api/logout" method="post">
             {session.error}
             <button>Keluar</button>
           </form>
@@ -366,7 +366,7 @@ function App() {
         s = { ...session, data: next };
       } else {
         s = await (
-          await fetch("/api", {
+          await fetch("/api/state", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ key, data, version: session.version }),
@@ -965,7 +965,7 @@ function App() {
                       ))}
                     </>
                   ) : (
-                    <form action="/logout" method="post">
+                    <form action="/api/logout" method="post">
                       <button>
                         <LogOut />
                         Keluar
@@ -1886,7 +1886,7 @@ function Dialog({
                   <a
                     key={a.id}
                     download={"bukti-" + (i + 1) + "." + a.ext}
-                    href={demo ? a.file : "/proof/" + a.id}
+                    href={demo ? a.file : "/api/proof?id=" + a.id}
                   >
                     Unduh bukti {i + 1} ({a.ext})
                   </a>
