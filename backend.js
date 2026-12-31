@@ -1,3 +1,4 @@
+import { mode } from "./mode.js";
 import express from "express";
 import pg from "pg";
 import { OAuth2Client } from "google-auth-library";
@@ -7,15 +8,12 @@ import { change, seed, validateProof } from "./core.js";
 const app = express(),
   { DATABASE_URL, GOOGLE_ID, GOOGLE_SECRET, ORIGIN, COOKIE_SECRET, PORT } =
     process.env;
-const live = !!(
-  DATABASE_URL &&
-  GOOGLE_ID &&
-  GOOGLE_SECRET &&
-  ORIGIN &&
-  COOKIE_SECRET?.length >= 32
+const runtime = mode(
+  process.env,
+  process.argv.includes("--prod") || process.env.VERCEL === "1",
 );
-const prod = process.argv.includes("--prod") || process.env.VERCEL === "1";
-if (!live && prod && process.env.DEMO !== "1")
+const live = runtime === "live";
+if (runtime === "setup" && process.argv.includes("--prod"))
   throw Error(
     "Konfigurasi belum lengkap. Untuk demo terisolasi gunakan DEMO=1.",
   );
@@ -83,6 +81,7 @@ if (live) {
   app.post("/api/logout", (req, res) => res.clearCookie("user").redirect("/"));
 }
 app.all(["/api", "/api/state", "/api/proof"], async (req, res) => {
+  if (runtime === "setup") return res.status(503).json({ setup: true });
   if (!live) return res.json({ demo: true });
   let user = req.signedCookies.user;
   if (!user || user.exp < Date.now()) return res.json({ login: true });

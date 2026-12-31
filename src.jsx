@@ -268,7 +268,21 @@ function App() {
     [account, A] = state("");
   async function load() {
     try {
-      let s = await (await fetch("/api/state")).json();
+      let s = { demo: true };
+      if (!__RNL_STATIC_DEMO__) {
+        const response = await fetch("/api/state", { cache: "no-store" });
+        s = await response.json().catch(() => null);
+        if (s?.setup)
+          throw Error(
+            "Konfigurasi server belum lengkap. Periksa Environment Variables di Vercel lalu deploy ulang.",
+          );
+        if (
+          !s ||
+          !(s.login || s.data || s.demo || s.error) ||
+          (!response.ok && !s.error)
+        )
+          throw Error("API RNL tidak tersedia (HTTP " + response.status + ").");
+      }
       if (s.demo)
         s = {
           demo: true,
@@ -278,11 +292,23 @@ function App() {
             role: "owner",
             email: "Demo lokal",
           },
-          data: JSON.parse(localStorage.getItem(local)) || example(),
+          data: (() => {
+            try {
+              return JSON.parse(localStorage.getItem(local)) || example();
+            } catch {
+              throw Error(
+                "Data demo lokal tidak dapat dibaca. Coba browser lain atau izinkan penyimpanan situs.",
+              );
+            }
+          })(),
         };
       setSession(s);
-    } catch {
-      err("Tidak dapat memuat data. Periksa koneksi dan muat ulang.");
+    } catch (e) {
+      err(
+        e instanceof TypeError
+          ? "API RNL tidak dapat dihubungi. Periksa koneksi."
+          : e.message,
+      );
     }
   }
   useEffect(() => {
@@ -322,8 +348,15 @@ function App() {
             {session.error}
             <button>Keluar</button>
           </form>
+        ) : error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button className="primary" onClick={() => location.reload()}>
+              Coba lagi
+            </button>
+          </>
         ) : (
-          error || "Memuat…"
+          "Memuat…"
         )}
       </main>
     );
