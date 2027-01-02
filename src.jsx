@@ -58,11 +58,13 @@ import {
   number,
 } from "./core";
 import TripSummary from "./TripSummary";
+import { AdvanceEntry, Insights, GalleryItem } from "./Insights";
 import Pulse from "./Pulse";
 import Start from "./Start";
 import "./style.css";
 import "./pearl.css";
 import "./workspace.css";
+import "./reference.css";
 import Palette from "./Palette";
 import Overview from "./Overview";
 const nav = [
@@ -164,6 +166,13 @@ function Badge({ children: s }) {
   );
 }
 function Chart({ rows, open }) {
+  if (!rows.some((r) => r.in || r.out))
+    return (
+      <div className="emptyCash">
+        <ChartColumn />
+        Belum ada transaksi pada periode ini.
+      </div>
+    );
   let max = Math.max(4, ...rows.flatMap((r) => [r.in, r.out])),
     step = Math.ceil(max / 4 / (max > 4e6 ? 1e6 : 1)) * (max > 4e6 ? 1e6 : 1);
   let x = (i) => (i * 600) / (rows.length - 1 || 1),
@@ -274,6 +283,7 @@ function App() {
     [period, D] = state(0),
     [range, R] = state([shift(today(), -6), today()]),
     [filter, F] = state({}),
+    [grid, setGrid] = state(true),
     [report, setReport] = state("Ringkasan"),
     [offset, O] = state(0),
     [busy, B] = state(false),
@@ -496,7 +506,9 @@ function App() {
         ? r.amount > 0
           ? "Masuk"
           : "Keluar"
-        : r.status;
+        : k === "clients"
+          ? r.status || "Aktif"
+          : r.status;
   const ready = (t) => t.status === "Selesai" && remaining(d, t.id) > 0;
   const late = (i) => due(d, i) > 0 && i.due <= day;
   let list = (k, rows = d[k]) =>
@@ -1152,7 +1164,7 @@ function App() {
                   )}
                   <button className="ghost" onClick={() => U("quick")}>
                     <Zap />
-                    Aksi Cepat
+                    Aksi Cepat <ChevronDown />
                   </button>
                 </div>
               </section>
@@ -1224,6 +1236,17 @@ function App() {
                         )}
                       </b>
                     </div>
+                    <small>
+                      {
+                        [
+                          "Dijadwalkan atau berjalan",
+                          openFunds.length + " pemberian belum selesai",
+                          d.invoices.filter((i) => due(d, i) > 0).length +
+                            " invoice belum lunas",
+                          billable.length + " rit selesai siap ditagih",
+                        ][j]
+                      }
+                    </small>
                     <ArrowUpRight />
                   </button>
                 ))}
@@ -1305,7 +1328,23 @@ function App() {
           ) : (
             <>
               <Overview
-                {...{ page, nav, d, list, inv, transactions, trips, day, demo }}
+                {...{
+                  page,
+                  nav,
+                  d,
+                  list,
+                  inv,
+                  transactions,
+                  trips,
+                  day,
+                  demo,
+                  edit,
+                  allowed,
+                  go,
+                  csv,
+                  end,
+                  points,
+                }}
               />
               <div className="row tabrow">
                 <div className="tabs">
@@ -1362,24 +1401,31 @@ function App() {
                           </button>
                         ))}
                 </div>
-                {titles[k] && allowed(k) && k !== "audit" && (
-                  <button
-                    className="primary"
-                    onClick={() => edit(k, k === "profile" ? d.profile : {})}
-                  >
-                    <Plus />
-                    {k === "profile"
-                      ? "Ubah Profil"
-                      : k === "invoices"
-                        ? "Buat Invoice"
-                        : "Tambah " + titles[k]}
-                  </button>
-                )}
+                {titles[k] &&
+                  allowed(k) &&
+                  !["vehicles", "drivers", "cash", "clients", "audit"].includes(
+                    k,
+                  ) && (
+                    <button
+                      className="primary"
+                      onClick={() => edit(k, k === "profile" ? d.profile : {})}
+                    >
+                      <Plus />
+                      {k === "profile"
+                        ? "Ubah Profil"
+                        : k === "invoices"
+                          ? "Buat Invoice"
+                          : "Tambah " + titles[k]}
+                    </button>
+                  )}
               </div>
               {k === "profile" ? (
                 <div className="settingsGrid">
                   <section className="card">
-                    <h3>Profil Perusahaan</h3>
+                    <h3>
+                      <Truck />
+                      Profil Perusahaan
+                    </h3>
                     <Logo />
                     {Object.entries(d.profile).map(([key, value]) => (
                       <p key={key}>
@@ -1388,9 +1434,27 @@ function App() {
                     ))}
                   </section>
                   <section className="card">
-                    <h3>Akses Akun</h3>
+                    <h3>
+                      <Users />
+                      Akses Akun
+                    </h3>
                     <p>{demo ? "Mode lokal" : u.name}</p>
-                    <h3>Penyimpanan</h3>
+                    <div className="statLine">
+                      Hak akses<b>{demo ? "Perangkat lokal" : u.role}</b>
+                    </div>
+                  </section>
+                  <section className="card">
+                    <h3>
+                      <Settings />
+                      Login Google
+                    </h3>
+                    <p>{demo ? "Tidak aktif di mode lokal" : u.email}</p>
+                  </section>
+                  <section className="card">
+                    <h3>
+                      <HardDrive />
+                      Backup Data
+                    </h3>
                     <p>
                       {demo
                         ? "Data tersimpan di browser ini. Gunakan menu Mode lokal untuk mengunduh cadangan."
@@ -1400,10 +1464,68 @@ function App() {
                       {demo ? "Backup Data" : "Menu Akun"}
                     </button>
                   </section>
+                  <section className="card">
+                    <h3>
+                      <Wallet />
+                      Akun Kas
+                    </h3>
+                    {d.accounts.map((a) => (
+                      <p key={a.id}>
+                        {a.name} ·{" "}
+                        {rp(
+                          a.balance +
+                            sum(d.cash.filter((c) => c.account === a.id)),
+                        )}
+                      </p>
+                    ))}
+                    <button onClick={() => go(8, "accounts")}>
+                      Kelola Akun Kas
+                    </button>
+                  </section>
+                  <section className="card">
+                    <h3>
+                      <FileText />
+                      Preferensi Invoice
+                    </h3>
+                    <p>Format nomor · {d.profile.prefix}</p>
+                    <p>Pengingat · {d.profile.days} hari</p>
+                    {admin && (
+                      <button onClick={() => edit("profile", d.profile)}>
+                        Ubah Preferensi
+                      </button>
+                    )}
+                  </section>
                 </div>
               ) : (
                 <>
                   <div className="tools">
+                    {["vehicles", "clients"].includes(k) && (
+                      <>
+                        <h3>
+                          {k === "vehicles" ? (
+                            <>
+                              <Truck />
+                              Galeri Armada
+                            </>
+                          ) : (
+                            <>
+                              <Users />
+                              Daftar Klien
+                            </>
+                          )}
+                        </h3>
+                        <button
+                          aria-pressed={grid}
+                          onClick={() => {
+                            setGrid(!grid);
+                            O(0);
+                          }}
+                        >
+                          <LayoutDashboard />
+                          {grid ? "Daftar" : "Galeri"}
+                        </button>
+                      </>
+                    )}
                     {filter.scope && (
                       <button onClick={() => F({})}>
                         {
@@ -1484,7 +1606,7 @@ function App() {
                     )}
                   </div>
                   {dates}
-                  {k === "cash" && chart}
+
                   {k === "reports" ? (
                     <>
                       <div className="metrics">
@@ -1496,7 +1618,9 @@ function App() {
                           ],
                           [
                             "Kas keluar",
-                            -sum(transactions.filter((c) => c.amount < 0)),
+                            Math.abs(
+                              sum(transactions.filter((c) => c.amount < 0)),
+                            ),
                           ],
                           [
                             "Biaya aktual",
@@ -1513,6 +1637,9 @@ function App() {
                           </section>
                         ))}
                       </div>
+                      {["Ringkasan", "Operasional"].includes(report) && (
+                        <Insights {...{ d, k, trips, inv, day, edit }} />
+                      )}
                       {report === "Ringkasan" && (
                         <div className="split">
                           {chart}
@@ -1637,7 +1764,9 @@ function App() {
                     </>
                   ) : (
                     <>
-                      {["clients", "vehicles"].includes(k) && rows.length ? (
+                      {grid &&
+                      ["clients", "vehicles"].includes(k) &&
+                      rows.length ? (
                         <div className={"grid " + k}>
                           {rows.map((r) => (
                             <button
@@ -1645,81 +1774,51 @@ function App() {
                               className="card item"
                               onClick={() => edit(k, r, true)}
                             >
-                              {k === "vehicles" ? (
-                                <div className="truck">
-                                  <FleetPhoto />
-                                </div>
-                              ) : r.id === "gi" ? (
-                                <img
-                                  className="giant-logo"
-                                  alt="Giant Transporter Indonesia"
-                                  src="/giant-transparent.png"
-                                />
-                              ) : (
-                                <h2>{r.name}</h2>
-                              )}
-                              <h3>
-                                {r.name}
-                                <ChevronRight />
-                              </h3>
-                              <Badge>{r.status || "Aktif"}</Badge>
-                              {k === "clients" && (
-                                <div className="clientstats">
-                                  <span>
-                                    Order
-                                    <b>
-                                      {
-                                        d.orders.filter(
-                                          (o) => o.client === r.id,
-                                        ).length
-                                      }
-                                    </b>
-                                  </span>
-                                  <span>
-                                    Rit
-                                    <b>
-                                      {
-                                        d.trips.filter((t) => t.client === r.id)
-                                          .length
-                                      }
-                                    </b>
-                                  </span>
-                                  <span>
-                                    Piutang
-                                    <b>
-                                      {rp(
-                                        d.invoices
-                                          .filter((i) => i.client === r.id)
-                                          .reduce((v, i) => v + due(d, i), 0),
-                                      )}
-                                    </b>
-                                  </span>
-                                </div>
-                              )}
+                              <GalleryItem {...{ k, r, d, Badge }} />{" "}
                             </button>
                           ))}
                         </div>
                       ) : (
-                        <section className="card">
-                          {table(k, rows.slice(offset, offset + 10))}
-                          <div className="tools">
-                            {rows.length} data
-                            <button
-                              disabled={!offset}
-                              onClick={() => O(offset - 10)}
-                            >
-                              <ChevronLeft />
-                            </button>
-                            {offset / 10 + 1}
-                            <button
-                              disabled={offset + 10 >= rows.length}
-                              onClick={() => O(offset + 10)}
-                            >
-                              <ChevronRight />
-                            </button>
-                          </div>
-                        </section>
+                        <div
+                          className={
+                            k === "cash"
+                              ? "analysisPair"
+                              : k === "advances" && allowed(k)
+                                ? "analysisPair fundPair"
+                                : ""
+                          }
+                        >
+                          {k === "cash" && chart}
+                          <section className="card">
+                            <h3 className="listTitle">
+                              {k === "orders" || k === "trips"
+                                ? "Daftar Order & Rit"
+                                : "Daftar " + titles[k]}
+                            </h3>
+                            {table(k, rows.slice(offset, offset + 10))}
+                            <div className="tools">
+                              {rows.length} data
+                              <button
+                                disabled={!offset}
+                                onClick={() => O(offset - 10)}
+                              >
+                                <ChevronLeft />
+                              </button>
+                              {offset / 10 + 1}
+                              <button
+                                disabled={offset + 10 >= rows.length}
+                                onClick={() => O(offset + 10)}
+                              >
+                                <ChevronRight />
+                              </button>
+                            </div>
+                          </section>
+                          {k === "advances" && allowed(k) && (
+                            <AdvanceEntry {...{ d, edit, day }} />
+                          )}
+                        </div>
                       )}
+                      <Insights {...{ k, d, day, edit }} />
                     </>
                   )}
                 </>
@@ -1790,6 +1889,9 @@ function App() {
   );
 }
 const labels = {
+  kind: "Jenis akun",
+  model: "Tipe kendaraan",
+  capacity: "Kapasitas",
   name: "Nama",
   date: "Tanggal",
   status: "Status",
@@ -1840,12 +1942,12 @@ const labels = {
 const fields = {
   profile: "name address npwp contact bank verified prefix days",
   clients: "name legal contact address npwp status note",
-  vehicles: "name plate status note",
+  vehicles: "name plate model capacity status note",
   drivers: "name contact status note",
   orders: "name date client status note",
   trips:
     "order date from to container qty size type grade load price vehicle driver status note",
-  accounts: "name date balance",
+  accounts: "name kind date balance",
   cash: "direction account date amount name ref client trip",
   payment: "date amount account ref",
   advances: "trip date account method amount status note",
@@ -1969,6 +2071,7 @@ function Dialog({
     set({ ...r, ...o });
   }
   let opts = {
+    kind: ["Kas", "Bank"],
     status: locked ? ["Diberikan", "Selesai"] : states[k] || master,
     client: d.clients,
     order: d.orders.filter((o) => o.status !== "Dibatalkan"),
@@ -2011,9 +2114,10 @@ function Dialog({
       "aria-label": title(f),
       value: obj[f] ?? "",
       disabled:
-        locked && ["trip", "date", "account", "amount", "method"].includes(f),
+        (k === "accounts" && !!r.id && ["date", "balance"].includes(f)) ||
+        (locked && ["trip", "date", "account", "amount", "method"].includes(f)),
       required:
-        ("name date from to container qty amount balance account client order due prefix reason end"
+        ("kind name date from to container qty amount balance account client order due prefix reason end"
           .split(" ")
           .includes(f) &&
           !(k === "cash" && f === "client")) ||
@@ -2362,7 +2466,7 @@ function Dialog({
           )}
           {allowed(k) &&
             fields[k] &&
-            !["cash", "accounts"].includes(k) &&
+            k !== "cash" &&
             (!invoice || r.status === "Draft") &&
             (!advance || r.status !== "Selesai") && (
               <button className="primary" onClick={() => edit(k, x)}>
@@ -2394,6 +2498,12 @@ function Dialog({
             className={invoice ? "composer" + (preview ? " preview" : "") : ""}
           >
             <div>
+              {invoice && (
+                <h3>
+                  <FileText />
+                  Invoice Studio
+                </h3>
+              )}
               <div className="fields">
                 {fields[k].split(" ").map((f) => field(f))}
               </div>
@@ -2422,7 +2532,10 @@ function Dialog({
               )}
               {invoice && (
                 <>
-                  <h3>Rit siap tagih</h3>
+                  <h3>
+                    <Truck />
+                    Rit Siap Ditagih
+                  </h3>
                   {!d.trips.some(
                     (t) =>
                       t.client === r.client &&
@@ -2490,7 +2603,15 @@ function Dialog({
                 </>
               )}
             </div>
-            {invoice && <Invoice r={r} d={d} />}
+            {invoice && (
+              <section className="previewSheet">
+                <h3>
+                  <FileText />
+                  Pratinjau Invoice (A4)
+                </h3>
+                <Invoice r={r} d={d} />
+              </section>
+            )}
           </div>
           <div className="tools actions">
             {error && <span role="alert">{error}</span>}

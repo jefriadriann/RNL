@@ -1,5 +1,16 @@
 import React from "react";
-import { ArrowRight, MapPin, Printer } from "lucide-react";
+import {
+  Container,
+  CalendarDays,
+  Wallet,
+  Truck,
+  CheckCircle2,
+  FileText,
+  Landmark,
+  ArrowRight,
+  MapPin,
+  Printer,
+} from "lucide-react";
 import { due, paid, rp, sum, remaining, find } from "./core";
 export default function TripSummary({ d, r, act }) {
   const funds = d.advances.filter(
@@ -43,9 +54,26 @@ export default function TripSummary({ d, r, act }) {
           Cetak Rit
         </button>
       </div>
+      <h3>
+        <Truck />
+        Timeline Perjalanan
+      </h3>
       <ol>
-        {milestones.map(([label, value]) => (
+        {milestones.map(([label, value], index) => (
           <li key={label} className={value ? "known" : ""}>
+            <span>
+              {React.createElement(
+                [
+                  Container,
+                  CalendarDays,
+                  Wallet,
+                  Truck,
+                  CheckCircle2,
+                  FileText,
+                  Landmark,
+                ][index],
+              )}
+            </span>
             {label}
             <strong>{value || "—"}</strong>
           </li>
@@ -68,6 +96,17 @@ export default function TripSummary({ d, r, act }) {
         >
           Buka peta
         </a>
+      </div>
+      <div className="fields tripStats">
+        <div>
+          Klien<b>{find(d, "clients", r.client)?.name}</b>
+        </div>
+        <div>
+          Armada<b>{find(d, "vehicles", r.vehicle)?.name || "—"}</b>
+        </div>
+        <div>
+          Sopir<b>{find(d, "drivers", r.driver)?.name || "—"}</b>
+        </div>
       </div>
       <div className="fields">
         <div>

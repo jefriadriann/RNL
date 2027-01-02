@@ -47,18 +47,47 @@ export default function Pulse({ d, points, period, D, actions }) {
         <div className="flow">
           <div>
             <svg
-              viewBox="0 0 460 176"
+              viewBox="-42 0 502 176"
               className="cashPlot"
               aria-label="Arus kas dan saldo akhir"
             >
-              {[20, 51, 82, 113, 145].map((n) => (
-                <path
-                  key={n}
-                  d={"M18 " + n + "H442"}
-                  stroke="#dbe3ed"
-                  strokeDasharray="3 3"
-                />
-              ))}
+              {[0, 1, 2, 3, 4].map((i) => {
+                const n = min + ((max - min) * i) / 4;
+                return (
+                  <g key={i}>
+                    <path d={"M18 " + y(n) + "H442"} stroke="#dee5eb" />
+                    <text
+                      x="9"
+                      y={y(n) + 4}
+                      fontSize="11"
+                      textAnchor="end"
+                      fill="#40516a"
+                    >
+                      {hasData || i === 0
+                        ? "Rp " +
+                          n.toLocaleString("id-ID", {
+                            notation: "compact",
+                            maximumFractionDigits: 2,
+                          })
+                        : ""}
+                    </text>
+                  </g>
+                );
+              })}
+              <defs>
+                <linearGradient id="balanceShade" x2="0" y2="1">
+                  <stop stopColor="#3284bb" stopOpacity=".25" />
+                  <stop offset="1" stopColor="#fff" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <polygon
+                fill="url(#balanceShade)"
+                points={[
+                  [20 + w / 2, y(0)],
+                  ...rows.map((p, i) => [20 + w * (i + 0.5), y(p.balance)]),
+                  [440 - w / 2, y(0)],
+                ].join(" ")}
+              />
               {rows.map((p, i) => (
                 <g
                   key={p.date}
@@ -126,6 +155,11 @@ export default function Pulse({ d, points, period, D, actions }) {
                 </g>
               ))}
             </svg>
+            <div className="keyline">
+              <span>Kas Masuk</span>
+              <span>Kas Keluar</span>
+              <span>Saldo Kas</span>
+            </div>
             {!hasData && (
               <small>Belum ada mutasi atau saldo pada periode ini.</small>
             )}
@@ -159,9 +193,28 @@ export default function Pulse({ d, points, period, D, actions }) {
             <span className={"tile " + color}>
               <Icon />
             </span>
-            {title}
-            <b>{n || <CheckCircle2 />}</b>
-            {!!n && <ChevronRight />}
+            <span>
+              {title}
+              <small>
+                {
+                  {
+                    red: "Jatuh tempo hari ini atau terlambat",
+                    amber: "Menunggu penyelesaian",
+                    blue: "Dijadwalkan atau berjalan",
+                    green: "Alokasi tagihan masih tersedia",
+                  }[color]
+                }
+              </small>
+            </span>
+            <b className={color}>
+              {n}{" "}
+              {color === "red"
+                ? "invoice"
+                : color === "amber"
+                  ? "pemberian"
+                  : "rit"}
+            </b>
+            <ChevronRight />
           </button>
         ))}
       </section>

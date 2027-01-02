@@ -50,6 +50,7 @@ try {
   await click("Simpan");
   await click("Atur saldo awal kas");
   await f("Nama").fill("Kas uji");
+  await f("Jenis akun").selectOption("Kas");
   await click("Simpan");
   await click("Tambah sopir");
   await f("Nama").fill("Sopir uji");
@@ -109,7 +110,15 @@ try {
     for (let i = 0; i < 9; i++) {
       if (width === 390) await click("Lainnya");
       await p.locator("nav button").nth(i).click();
-      await p.waitForTimeout(250);
+      await p.waitForTimeout(300);
+      if (i === 2)
+        assert.equal(await p.locator(".vehicles .cardAction").count(), 6);
+      if (i === 3) await p.locator(".fundStart").waitFor();
+      if (i === 4)
+        assert.match(await p.locator(".overview").innerText(), /Saldo Kas/);
+      if (i === 6) assert.equal(await p.locator(".clientNumbers").count(), 2);
+      if (i === 8)
+        assert.equal(await p.locator(".settingsGrid section").count(), 6);
       assert(
         await p.evaluate(() => document.body.scrollWidth <= window.innerWidth),
         width + " overflow " + i,
