@@ -50,6 +50,12 @@ export default function Palette({
         .filter(([k]) => allowed(k))
         .map(([k, title, Icon]) => ({ title, Icon, run: () => edit(k) }))
     : nav.map((title, i) => ({ title, Icon: icons[i], run: () => go(i) }));
+  if (quick && allowed("payment"))
+    options.push({
+      title: "Catat Pembayaran",
+      Icon: Landmark,
+      run: () => go(5, "invoices", { scope: "open" }),
+    });
   if (query && !quick) {
     for (const [k, , Icon] of commands) {
       for (const r of d[k]) {

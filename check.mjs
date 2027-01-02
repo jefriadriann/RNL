@@ -24,9 +24,9 @@ try {
   assert.equal(await p.locator("link[rel~=icon]").count(), 2);
   assert.equal(await p.locator(".fleet strong").count(), 6);
   assert.deepEqual(await p.locator(".metric b").allInnerTexts(), [
-    "6 unit",
-    "2 klien",
     "0 rit",
+    "Rp 0",
+    "Rp 0",
     "Rp 0",
   ]);
   let click = (name) =>
@@ -72,8 +72,17 @@ try {
   await f("Status").selectOption("Selesai");
   await click("Simpan");
   await p.reload();
+  await p.locator(".mainstats button").last().click();
+  await p.locator("tbody tr").first().click();
+  await p.locator(".journey").waitFor();
+  await p.keyboard.press("Escape");
   await click("Invoice & Piutang");
-  await click("Tambah Invoice");
+  await click("Buat Invoice");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click("Pratinjau A4");
+  assert(await p.locator(".composer .paper").isVisible());
+  await click("Form");
+  await p.setViewportSize({ width: 1280, height: 900 });
   await f("Klien").selectOption("gi");
   await f("Alamat").fill("Jakarta");
   await p.locator("dialog button").filter({ hasText: "DEMO-42" }).click();

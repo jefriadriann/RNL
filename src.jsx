@@ -57,9 +57,12 @@ import {
   remaining,
   number,
 } from "./core";
+import TripSummary from "./TripSummary";
+import Pulse from "./Pulse";
 import Start from "./Start";
 import "./style.css";
 import "./pearl.css";
+import "./workspace.css";
 import Palette from "./Palette";
 import Overview from "./Overview";
 const nav = [
@@ -129,6 +132,7 @@ const days = [
   "Bulan Ini",
   "Semua Waktu",
   "Kustom",
+  "3 Bulan Terakhir",
 ];
 const mini = (n) =>
   Math.abs(n) >= 1e6 ? "Rp " + +(n / 1e6).toFixed(2) + " jt" : rp(n);
@@ -270,10 +274,14 @@ function App() {
     [period, D] = state(0),
     [range, R] = state([shift(today(), -6), today()]),
     [filter, F] = state({}),
+    [report, setReport] = state("Ringkasan"),
     [offset, O] = state(0),
     [busy, B] = state(false),
     [now, N] = state(Date.now()),
     [account, A] = state("");
+  useEffect(() => {
+    document.title = nav[page] + " • RNL";
+  }, [page]);
   useEffect(() => {
     if (!saved) return;
     const timer = setTimeout(() => setSaved(null), 3000);
@@ -329,11 +337,14 @@ function App() {
   }
   useEffect(() => {
     load();
-    let i = setInterval(() => N(Date.now()), 30000);
+    const refresh = () => N(Date.now());
+    document.addEventListener("visibilitychange", refresh);
+    let i = setInterval(refresh, 30000);
     let close = (e) => {
       if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === "k" &&
+        !e.target.closest("input,textarea,select,[contenteditable]") &&
         !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
@@ -349,6 +360,7 @@ function App() {
     };
     window.addEventListener("keydown", close);
     return () => {
+      document.removeEventListener("visibilitychange", refresh);
       clearInterval(i);
       window.removeEventListener("keydown", close);
     };
@@ -396,6 +408,7 @@ function App() {
       admin || (u.role === "operator" && ["orders", "trips"].includes(k));
   let go = (p, k = tabs[p][0], f = {}, all = true) => {
     P(p);
+    setReport("Ringkasan");
     T(k);
     F(f);
     O(0);
@@ -467,6 +480,7 @@ function App() {
       day.slice(0, 8) + "01",
       "0001-01-01",
       range[0],
+      shift(day, -89),
     ][period],
     end = period === 5 ? range[1] : day;
   let status = (k, r) =>
@@ -483,6 +497,8 @@ function App() {
           ? "Masuk"
           : "Keluar"
         : r.status;
+  const ready = (t) => t.status === "Selesai" && remaining(d, t.id) > 0;
+  const late = (i) => due(d, i) > 0 && i.due <= day;
   let list = (k, rows = d[k]) =>
     rows
       .filter((r) => {
@@ -493,7 +509,9 @@ function App() {
             period === 4 ||
             (r.date >= start && r.date <= end)) &&
           (!filter.scope ||
-            (filter.scope === "open" && due(d, r) > 0) ||
+            (filter.scope === "ready" && k === "trips" && ready(r)) ||
+            (filter.scope === "late" && k === "invoices" && late(r)) ||
+            (filter.scope === "open" && k === "invoices" && due(d, r) > 0) ||
             (filter.scope === "active" &&
               ["Berjalan", "Dijadwalkan"].includes(r.status))) &&
           (!filter.q ||
@@ -540,7 +558,10 @@ function App() {
         ? acc.balance +
           sum(d.cash.filter((c) => c.account === acc.id && c.date <= end))
         : null;
+  const billable = d.trips.filter(ready),
+    openFunds = d.advances.filter((a) => a.status === "Diberikan");
   let notifications = [
+    ...billable.map((t) => ["trips", t, "Siap ditagih • " + route(t)]),
     ...d.invoices
       .filter((i) => due(d, i) && i.due <= shift(day, +d.profile.days || 0))
       .map((i) => ["invoices", i, i.name + " • " + fmt(i.due)]),
@@ -684,10 +705,10 @@ function App() {
       )}
     </section>
   );
-  const activeCount = trips.filter((t) =>
+  const activeCount = d.trips.filter((t) =>
     ["Berjalan", "Dijadwalkan"].includes(t.status),
   ).length;
-  const unpaid = rp(outstanding.reduce((s, i) => s + due(d, i), 0));
+  const unpaid = rp(d.invoices.reduce((s, i) => s + due(d, i), 0));
   let k = tab,
     rows = Array.isArray(d[k]) ? list(k) : [];
   function billing(t) {
@@ -958,6 +979,8 @@ function App() {
                   </label>
                 )}
                 <button
+                  title={title}
+                  aria-label={title}
                   aria-current={page === i ? "page" : undefined}
                   className={page === i ? "active" : ""}
                   onClick={() => go(i)}
@@ -1105,22 +1128,21 @@ function App() {
             </>
           )
         )}
-        <div className={page ? "content subpage" : "content dashboard"}>
+        <div
+          key={page}
+          className={page ? "content subpage" : "content dashboard"}
+        >
           {!page ? (
             <>
               <section className="hero">
                 <FleetPhoto />
                 <div className="eyebrow">PT Rimbang Nabolon Logistik</div>
                 <h1>
-                  {demo ? (
-                    <>
-                      Pusat Operasi<em>.</em>
-                    </>
-                  ) : (
-                    greeting(now) + ", " + (u.first || u.name || "Pengguna")
-                  )}
+                  {greeting(now)}
+                  {!demo && (u.first || u.name)
+                    ? ", " + (u.first || u.name)
+                    : ""}
                 </h1>
-                <p>Kelola pengiriman, armada, dan keuangan RNL.</p>
                 <div className="tools">
                   {allowed("orders") && (
                     <button className="primary" onClick={() => edit("orders")}>
@@ -1137,37 +1159,56 @@ function App() {
               <div className="metrics mainstats">
                 {[
                   [
-                    Truck,
-                    "Armada terdaftar",
-                    d.vehicles.length,
-                    "unit",
-                    2,
-                    "vehicles",
+                    Route,
+                    "Rit Aktif",
+                    activeCount,
+                    "rit",
+                    1,
+                    "trips",
+                    { scope: "active" },
                   ],
-                  [Users, "Klien", d.clients.length, "klien", 6, "clients"],
-                  [Route, "Rit aktif", activeCount, "rit", 1, "trips"],
-                  [Wallet, "Total piutang", unpaid, "", 5, "invoices"],
-                ].map(([Icon, label, v, unit, p, t], j) => (
+                  [
+                    Wallet,
+                    "Uang Jalan Terbuka",
+                    rp(sum(openFunds)),
+                    "",
+                    3,
+                    "advances",
+                    { status: "Diberikan" },
+                  ],
+                  [
+                    FileText,
+                    "Piutang",
+                    unpaid,
+                    "",
+                    5,
+                    "invoices",
+                    { scope: "open" },
+                  ],
+                  [
+                    Container,
+                    "Siap Ditagih",
+                    rp(
+                      billable.reduce(
+                        (n, t) => n + remaining(d, t.id) * t.price,
+                        0,
+                      ),
+                    ),
+                    "",
+                    1,
+                    "trips",
+                    { scope: "ready" },
+                  ],
+                ].map(([Icon, label, v, unit, p, t, f], j) => (
                   <button
-                    key={t}
+                    key={label}
                     className={
                       "card metric" + (String(v).length > 9 ? " long" : "")
                     }
-                    onClick={() =>
-                      go(
-                        p,
-                        t,
-                        j === 2
-                          ? { scope: "active" }
-                          : j === 3
-                            ? { scope: "open" }
-                            : {},
-                        j < 2,
-                      )
-                    }
+                    onClick={() => go(p, t, f)}
                   >
                     <span
-                      className={"tile " + ["blue", "green", "amber", "red"][j]}
+                      className={"tile " + ["blue", "amber", "red", "green"][j]}
                     >
                       <Icon />
                     </span>
@@ -1191,49 +1232,40 @@ function App() {
                 <div className="mobileperiod">{periodPicker}</div>
               )}
               {dates}
+              <Pulse
+                {...{ d, points, period, D }}
+                actions={[
+                  [
+                    FileText,
+                    "Invoice jatuh tempo",
+                    d.invoices.filter(late).length,
+                    () => go(5, "invoices", { scope: "late" }),
+                    "red",
+                  ],
+                  [
+                    Wallet,
+                    "Uang jalan terbuka",
+                    openFunds.length,
+                    () => go(3, "advances", { status: "Diberikan" }),
+                    "amber",
+                  ],
+                  [
+                    Truck,
+                    "Rit aktif",
+                    activeCount,
+                    () => go(1, "trips", { scope: "active" }),
+                    "blue",
+                  ],
+                  [
+                    Container,
+                    "Rit siap ditagih",
+                    billable.length,
+                    () => go(1, "trips", { scope: "ready" }),
+                    "green",
+                  ],
+                ]}
+              />
               <Start {...{ d, edit, go, admin }} />
-              {(d.cash.length > 0 ||
-                d.invoices.length > 0 ||
-                !admin ||
-                d.accounts.length > 0 ||
-                d.orders.length > 0) && (
-                <>
-                  <div className="financial card tools">
-                    {d.accounts.length > 1 && (
-                      <select
-                        aria-label="Akun kas"
-                        value={acc.id}
-                        onChange={(e) => A(e.target.value)}
-                      >
-                        {d.accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <button
-                      onClick={() =>
-                        !acc && admin ? edit("accounts") : go(4, "accounts")
-                      }
-                    >
-                      Saldo {acc?.name || "kas"} ·{" "}
-                      {balance == null ? "Atur saldo" : rp(balance)}
-                    </button>
-                    <button
-                      onClick={() =>
-                        go(5, "invoices", { scope: "open" }, false)
-                      }
-                    >
-                      Belum lunas · {outstanding.length + " invoice"}
-                    </button>
-                  </div>
-                  <div className="split">
-                    {chart}
-                    {reminders}
-                  </div>
-                </>
-              )}
               <section className="card">
                 <div className="row">
                   <h3>
@@ -1277,42 +1309,58 @@ function App() {
               />
               <div className="row tabrow">
                 <div className="tabs">
-                  {["invoices", "advances"].includes(k)
+                  {k === "reports"
                     ? [
-                        "",
-                        ...(k === "invoices"
-                          ? [
-                              "Draft",
-                              "Terbit",
-                              "Sebagian",
-                              "Lunas",
-                              "Terlambat",
-                              "Batal",
-                            ]
-                          : ["Draft", "Diberikan", "Selesai"]),
-                      ].map((s) => (
+                        "Ringkasan",
+                        "Operasional",
+                        "Arus Kas",
+                        "Piutang",
+                        "Margin",
+                      ].map((v) => (
                         <button
-                          key={s}
-                          className={
-                            (filter.status || "") === s ? "selected" : ""
-                          }
-                          onClick={() => {
-                            F({ ...filter, scope: "", status: s });
-                            O(0);
-                          }}
+                          key={v}
+                          className={report === v ? "selected" : ""}
+                          onClick={() => setReport(v)}
                         >
-                          {s || "Semua " + titles[k]}
+                          {v}
                         </button>
                       ))
-                    : tabs[page].map((t) => (
-                        <button
-                          key={t}
-                          className={k === t ? "selected" : ""}
-                          onClick={() => go(page, t)}
-                        >
-                          {titles[t] || "Ringkasan"}
-                        </button>
-                      ))}
+                    : ["invoices", "advances"].includes(k)
+                      ? [
+                          "",
+                          ...(k === "invoices"
+                            ? [
+                                "Draft",
+                                "Terbit",
+                                "Sebagian",
+                                "Lunas",
+                                "Terlambat",
+                                "Batal",
+                              ]
+                            : ["Draft", "Diberikan", "Selesai"]),
+                        ].map((s) => (
+                          <button
+                            key={s}
+                            className={
+                              (filter.status || "") === s ? "selected" : ""
+                            }
+                            onClick={() => {
+                              F({ ...filter, scope: "", status: s });
+                              O(0);
+                            }}
+                          >
+                            {s || "Semua " + titles[k]}
+                          </button>
+                        ))
+                      : tabs[page].map((t) => (
+                          <button
+                            key={t}
+                            className={k === t ? "selected" : ""}
+                            onClick={() => go(page, t)}
+                          >
+                            {titles[t] || "Ringkasan"}
+                          </button>
+                        ))}
                 </div>
                 {titles[k] && allowed(k) && k !== "audit" && (
                   <button
@@ -1320,30 +1368,52 @@ function App() {
                     onClick={() => edit(k, k === "profile" ? d.profile : {})}
                   >
                     <Plus />
-                    {k === "profile" ? "Ubah Profil" : "Tambah " + titles[k]}
+                    {k === "profile"
+                      ? "Ubah Profil"
+                      : k === "invoices"
+                        ? "Buat Invoice"
+                        : "Tambah " + titles[k]}
                   </button>
                 )}
               </div>
               {k === "profile" ? (
-                <section className="card">
-                  <Logo />
-                  {Object.entries(d.profile).map(([key, value]) => (
-                    <p key={key}>
-                      {labels[key] || key} • {value}
+                <div className="settingsGrid">
+                  <section className="card">
+                    <h3>Profil Perusahaan</h3>
+                    <Logo />
+                    {Object.entries(d.profile).map(([key, value]) => (
+                      <p key={key}>
+                        {labels[key] || key} • {value}
+                      </p>
+                    ))}
+                  </section>
+                  <section className="card">
+                    <h3>Akses Akun</h3>
+                    <p>{demo ? "Mode lokal" : u.name}</p>
+                    <h3>Penyimpanan</h3>
+                    <p>
+                      {demo
+                        ? "Data tersimpan di browser ini. Gunakan menu Mode lokal untuk mengunduh cadangan."
+                        : "Akses " + u.email + " • " + u.role}
                     </p>
-                  ))}
-                  <p>
-                    {demo
-                      ? "Data tersimpan di browser ini. Gunakan menu Mode lokal untuk mengunduh cadangan."
-                      : "Akses " + u.email + " • " + u.role}
-                  </p>
-                </section>
+                    <button onClick={() => U("account")}>
+                      {demo ? "Backup Data" : "Menu Akun"}
+                    </button>
+                  </section>
+                </div>
               ) : (
                 <>
                   <div className="tools">
                     {filter.scope && (
                       <button onClick={() => F({})}>
-                        {filter.scope === "open" ? "Belum lunas" : "Rit aktif"}
+                        {
+                          {
+                            open: "Belum lunas",
+                            active: "Rit aktif",
+                            ready: "Siap ditagih",
+                            late: "Jatuh tempo",
+                          }[filter.scope]
+                        }
                         <X />
                       </button>
                     )}
@@ -1373,6 +1443,16 @@ function App() {
                     ].includes(k) && filterBox("client", "Klien", d.clients)}
                     {["orders", "trips", "reports"].includes(k) &&
                       filterBox("vehicle", "Armada", d.vehicles)}
+                    {k === "reports" && (
+                      <button
+                        onClick={() => {
+                          F({});
+                          D(4);
+                        }}
+                      >
+                        Reset Filter
+                      </button>
+                    )}
                     {k === "cash" && (
                       <>
                         {filterBox("account", "Akun", d.accounts)}
@@ -1404,6 +1484,7 @@ function App() {
                     )}
                   </div>
                   {dates}
+                  {k === "cash" && chart}
                   {k === "reports" ? (
                     <>
                       <div className="metrics">
@@ -1432,110 +1513,132 @@ function App() {
                           </section>
                         ))}
                       </div>
-                      <div className="split">
-                        {chart}
-                        {reminders}
-                      </div>
-                      <section className="card">
-                        <h3>Tagihan, pembayaran invoice dan biaya</h3>
-                        <div className="legend">
-                          <span>Pembayaran</span>
-                          <span>Biaya aktual</span>
-                          <span>Ditagihkan</span>
+                      {report === "Ringkasan" && (
+                        <div className="split">
+                          {chart}
+                          {reminders}
                         </div>
-                        <Trend
-                          rows={analysis}
-                          keys={["Pembayaran", "Biaya", "Ditagihkan"]}
-                        />
-                      </section>
-                      <section className="card">
-                        <h3>Margin per rit</h3>
-                        <p>
-                          Nilai baris invoice sebelum pajak dan penyesuaian
-                          dikurangi biaya yang diselesaikan. Semua alokasi untuk
-                          rit terpilih disertakan.
-                        </p>
-                        <div className="scroll">
-                          <table>
-                            <thead>
-                              <tr>
-                                {[
-                                  "Kontainer",
-                                  "Tanggal",
-                                  "Tagihan",
-                                  "Biaya",
-                                  "Margin sementara",
-                                ].map((s) => (
-                                  <th key={s}>{s}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {trips.map((t) => {
-                                let value = d.invoices
-                                  .filter((i) => i.status === "Terbit")
-                                  .flatMap((i) =>
-                                    i.lines.filter((l) => l.trip === t.id),
-                                  )
-                                  .reduce((n, l) => n + l.price * l.qty, 0);
-                                let a = d.advances.filter(
-                                    (a) => a.trip === t.id,
-                                  ),
-                                  cost = sum(
-                                    a
-                                      .filter((a) => a.status === "Selesai")
-                                      .flatMap((a) => a.expenses),
-                                  );
-                                return (
-                                  <tr
-                                    key={t.id}
-                                    onClick={() => edit("trips", t, true)}
-                                  >
-                                    <td>{t.container}</td>
-                                    <td>{fmt(t.date, true)}</td>
-                                    <td>{rp(value)}</td>
-                                    <td>{rp(cost)}</td>
-                                    <td>
-                                      {a.length &&
-                                      a.every((a) => a.status === "Selesai")
-                                        ? rp(value - cost)
-                                        : "Biaya belum lengkap"}
-                                    </td>
+                      )}
+                      {report === "Arus Kas" && chart}
+                      {report === "Piutang" && reminders}
+                      {report === "Ringkasan" && (
+                        <section className="card">
+                          <h3>Tagihan, pembayaran invoice dan biaya</h3>
+                          <div className="legend">
+                            <span>Pembayaran</span>
+                            <span>Biaya aktual</span>
+                            <span>Ditagihkan</span>
+                          </div>
+                          <Trend
+                            rows={analysis}
+                            keys={["Pembayaran", "Biaya", "Ditagihkan"]}
+                          />
+                        </section>
+                      )}
+                      {["Ringkasan", "Margin"].includes(report) && (
+                        <>
+                          <section className="card">
+                            <h3>Margin per rit</h3>
+                            <p>
+                              Nilai baris invoice sebelum pajak dan penyesuaian
+                              dikurangi biaya yang diselesaikan. Semua alokasi
+                              untuk rit terpilih disertakan.
+                            </p>
+                            <div className="scroll">
+                              <table>
+                                <thead>
+                                  <tr>
+                                    {[
+                                      "Kontainer",
+                                      "Tanggal",
+                                      "Tagihan",
+                                      "Biaya",
+                                      "Margin sementara",
+                                    ].map((s) => (
+                                      <th key={s}>{s}</th>
+                                    ))}
                                   </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      </section>
-                      <section className="card">
-                        Biaya aktual berdasarkan pertanggungjawaban uang jalan
-                        pada tanggal pemberian. Selisih kas bukan laba. Filter
-                        armada membatasi data yang terkait langsung dengan rit.
-                      </section>
+                                </thead>
+                                <tbody>
+                                  {trips.map((t) => {
+                                    let value = d.invoices
+                                      .filter((i) => i.status === "Terbit")
+                                      .flatMap((i) =>
+                                        i.lines.filter((l) => l.trip === t.id),
+                                      )
+                                      .reduce((n, l) => n + l.price * l.qty, 0);
+                                    let a = d.advances.filter(
+                                        (a) => a.trip === t.id,
+                                      ),
+                                      cost = sum(
+                                        a
+                                          .filter((a) => a.status === "Selesai")
+                                          .flatMap((a) => a.expenses),
+                                      );
+                                    return (
+                                      <tr
+                                        key={t.id}
+                                        onClick={() => edit("trips", t, true)}
+                                      >
+                                        <td>{t.container}</td>
+                                        <td>{fmt(t.date, true)}</td>
+                                        <td>{rp(value)}</td>
+                                        <td>{rp(cost)}</td>
+                                        <td>
+                                          {a.length &&
+                                          a.every((a) => a.status === "Selesai")
+                                            ? rp(value - cost)
+                                            : "Biaya belum lengkap"}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </section>
+                          <section className="card">
+                            Biaya aktual berdasarkan pertanggungjawaban uang
+                            jalan pada tanggal pemberian. Selisih kas bukan
+                            laba. Filter armada membatasi data yang terkait
+                            langsung dengan rit.
+                          </section>
+                        </>
+                      )}
                       {[
                         ["trips", trips],
                         ["invoices", inv],
                         ["cash", transactions],
-                      ].map(([k, a]) => (
-                        <section key={k} className="card">
-                          <div className="row">
-                            <h3>
-                              {titles[k]} ({a.length})
-                            </h3>
-                            <button onClick={() => csv(k, a)}>
-                              <Download />
-                              CSV
-                            </button>
-                          </div>
-                          {table(k, a)}
-                        </section>
-                      ))}
+                      ]
+                        .filter(
+                          ([key]) =>
+                            report === "Ringkasan" ||
+                            key ===
+                              {
+                                Operasional: "trips",
+                                "Arus Kas": "cash",
+                                Piutang: "invoices",
+                              }[report],
+                        )
+                        .map(([k, a]) => (
+                          <section key={k} className="card">
+                            <div className="row">
+                              <h3>
+                                {titles[k]} ({a.length})
+                              </h3>
+                              <button onClick={() => csv(k, a)}>
+                                <Download />
+                                CSV
+                              </button>
+                            </div>
+                            {table(k, a)}
+                          </section>
+                        ))}
                     </>
                   ) : (
                     <>
                       {["clients", "vehicles"].includes(k) && rows.length ? (
-                        <div className="grid">
+                        <div className={"grid " + k}>
                           {rows.map((r) => (
                             <button
                               key={r.id}
@@ -1560,6 +1663,39 @@ function App() {
                                 <ChevronRight />
                               </h3>
                               <Badge>{r.status || "Aktif"}</Badge>
+                              {k === "clients" && (
+                                <div className="clientstats">
+                                  <span>
+                                    Order
+                                    <b>
+                                      {
+                                        d.orders.filter(
+                                          (o) => o.client === r.id,
+                                        ).length
+                                      }
+                                    </b>
+                                  </span>
+                                  <span>
+                                    Rit
+                                    <b>
+                                      {
+                                        d.trips.filter((t) => t.client === r.id)
+                                          .length
+                                      }
+                                    </b>
+                                  </span>
+                                  <span>
+                                    Piutang
+                                    <b>
+                                      {rp(
+                                        d.invoices
+                                          .filter((i) => i.client === r.id)
+                                          .reduce((v, i) => v + due(d, i), 0),
+                                      )}
+                                    </b>
+                                  </span>
+                                </div>
+                              )}
                             </button>
                           ))}
                         </div>
@@ -1787,6 +1923,18 @@ function Dialog({
     }[k],
     ...x,
   }));
+  const [preview, setPreview] = state(false);
+  const initial = React.useRef(JSON.stringify(r));
+  function dismiss(event) {
+    event.preventDefault();
+    if (
+      !busy &&
+      (detail ||
+        initial.current === JSON.stringify(r) ||
+        confirm("Buang perubahan yang belum disimpan?"))
+    )
+      close();
+  }
   const ref = React.useRef();
   useEffect(() => {
     let el = ref.current;
@@ -1981,20 +2129,37 @@ function Dialog({
       !confirm("Konfirmasi tindakan ini?")
     )
       return;
+    if (advance && r.status === "Selesai" && r.amount !== sum(r.expenses)) {
+      const diff = r.amount - sum(r.expenses);
+      if (
+        !confirm(
+          (diff > 0
+            ? "Pengembalian sudah diterima"
+            : "Kurang bayar sudah dibayarkan") +
+            " sebesar " +
+            rp(Math.abs(diff)) +
+            " pada " +
+            r.settled +
+            "? Saldo akun akan berubah.",
+        )
+      )
+        return;
+      return save(k, { ...r, confirmed: "Ya" });
+    }
     save(k, invoice ? { ...r, status: action || "Draft" } : r);
   }
   return (
     <dialog
       ref={ref}
       className={
-        invoice
+        invoice || (detail && k === "trips")
           ? "big"
           : !detail &&
               ["drivers", "clients", "vehicles", "advances", "cash"].includes(k)
             ? "drawer"
             : ""
       }
-      onCancel={close}
+      onCancel={dismiss}
     >
       <div className="row modalhead">
         {demo && <span className="demo">Lokal</span>}
@@ -2012,12 +2177,13 @@ function Dialog({
                     : "Tambah "}
           {titles[k]}
         </h2>
-        <button aria-label="Tutup" onClick={close}>
+        <button aria-label="Tutup" onClick={dismiss}>
           <X />
         </button>
       </div>
       {detail ? (
         <div className="body">
+          {k === "trips" && <TripSummary {...{ r, d, act }} />}
           {k === "clients" && r.id === "gi" && (
             <img
               width="180"
@@ -2205,8 +2371,28 @@ function Dialog({
             )}
         </div>
       ) : (
-        <form onSubmit={submit} className="body">
-          <div className={invoice ? "composer" : ""}>
+        <form
+          onSubmit={submit}
+          className="body"
+          onInvalidCapture={() => setPreview(false)}
+        >
+          {invoice && (
+            <div className="invoiceTabs">
+              {["Form", "Pratinjau A4"].map((label, i) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={preview === Boolean(i)}
+                  onClick={() => setPreview(Boolean(i))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className={invoice ? "composer" + (preview ? " preview" : "") : ""}
+          >
             <div>
               <div className="fields">
                 {fields[k].split(" ").map((f) => field(f))}
@@ -2308,7 +2494,7 @@ function Dialog({
           </div>
           <div className="tools actions">
             {error && <span role="alert">{error}</span>}
-            <button type="button" onClick={close}>
+            <button type="button" onClick={dismiss}>
               Kembali
             </button>
             {invoice && (

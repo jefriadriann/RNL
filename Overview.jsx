@@ -15,17 +15,7 @@ import {
   Container,
 } from "lucide-react";
 import { rp, sum, due, paid } from "./core";
-const subtitles = [
-  "",
-  "Kelola order klien dan perjalanan kontainer.",
-  "Kelola kendaraan, kesiapan armada, dan penugasan sopir.",
-  "Pantau uang muka dan biaya aktual per rit.",
-  "Pantau mutasi dan saldo setiap akun kas atau bank.",
-  "Susun tagihan dan catat pembayaran klien.",
-  "Kelola kontak, profil penagihan, dan tarif klien.",
-  "Tinjau kinerja operasional dan arus kas.",
-  "Atur identitas perusahaan dan preferensi penagihan.",
-];
+import FleetPhoto from "./FleetPhoto";
 export default function Overview({
   page,
   nav,
@@ -113,9 +103,10 @@ export default function Overview({
   ][page];
   return (
     <>
-      <div className="page-title">
+      <div className={"hero page-title page-" + page}>
+        <FleetPhoto />
+        <div className="eyebrow">PT Rimbang Nabolon Logistik</div>
         <h1>{nav[page]}</h1>
-        <p>{subtitles[page]}</p>
       </div>
       {data.length > 0 && (
         <div className="metrics overview">

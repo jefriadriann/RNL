@@ -5,8 +5,8 @@ export default function FleetPhoto() {
   return (
     <svg className="fleet-photo" viewBox="0 0 2172 724" aria-hidden="true">
       <image href="/port.webp" width="2172" height="724" />
-      <g transform="translate(1268 390) skewY(-6) skewX(-4)">
-        <svg x="-56" y="-23" width="112" height="46" viewBox="14 186 665 273">
+      <g transform="translate(1231 393) skewY(-6) skewX(-4)">
+        <svg x="-19" y="-22" width="38" height="44" viewBox="12 185 234 274">
           <image
             href="/logo.png"
             width="693"
@@ -20,7 +20,7 @@ export default function FleetPhoto() {
         opacity=".92"
         style={{ mixBlendMode: "screen" }}
       >
-        <svg x="-230" y="-86" width="460" height="172" viewBox="12 188 665 267">
+        <svg x="-230" y="-77" width="460" height="154" viewBox="12 188 665 222">
           <image
             href="/logo.png"
             width="693"

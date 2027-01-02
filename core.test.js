@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   seed,
+  calc,
   change,
   paid,
   due,
@@ -64,6 +65,8 @@ test("order, settlement, partial allocation, invoice snapshot, payments", () => 
     settled: date,
     expenses: [{ name: "BBM", amount: 800000 }],
   };
+  assert.throws(() => add("advances", settlement), /Konfirmasi/);
+  settlement.confirmed = "Ya";
   add("advances", settlement);
   assert.deepEqual(
     d.cash.map((c) => c.amount),
@@ -142,4 +145,13 @@ test("two sessions cannot consume the same workspace version", async () => {
     "stale",
   );
   await db.close();
+});
+test("withholding applies once across invoice lines", () => {
+  const result = calc({
+    lines: [500000, 500000, 700000, 800000].map((price) => ({ qty: 1, price })),
+    withhold: 2,
+  });
+  assert.equal(result.subtotal, 2500000);
+  assert.equal(result.pph, 50000);
+  assert.equal(result.total, 2450000);
 });

@@ -374,6 +374,11 @@ export function change(state, { key: k, data: x }, actor = "Perangkat ini") {
         x.expenses.forEach((e) => money(e.amount));
         let diff = x.amount - sum(x.expenses);
         if (diff)
+          check(
+            x.confirmed === "Ya",
+            "Konfirmasi mutasi penyelesaian terlebih dahulu",
+          );
+        if (diff)
           cash({
             date: x.settled,
             name: diff > 0 ? "Pengembalian" : "Kekurangan",
